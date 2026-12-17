@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Trash2 } from 'lucide-react'
+import { FileUp, Trash2 } from 'lucide-react'
 import { useAuth } from '@/shared/context/AuthContext.jsx'
 import { useOnline } from '@/shared/lib/useOnline.js'
 import { ThemedConfirm, ThemedSheet } from '@/shared/ui/ThemedSheet.jsx'
@@ -13,6 +13,8 @@ import Field from '../Field.jsx'
 import {
   createTrip, deleteTripCascade, readDayStopCounts, readTripContents, updateTrip,
 } from '../../services/tripsService.js'
+import { importTrip } from '../../services/importService.js'
+import { importSummary, parseTripImport } from '../../utils/tripImport.js'
 import { daysBetween, validateTripDates } from '../../utils/tripDates.js'
 import { plural } from '../../utils/format.js'
 import { normalizeCompanions } from '../../utils/payment.js'
@@ -37,8 +39,9 @@ export default function TripFormSheet({ open, trip = null, onClose, onDeleted })
   const [notes, setNotes] = useState('')
   const [companions, setCompanions] = useState('')
   const [error, setError] = useState(null)
-  // { kind: 'shrink', values, hidden } | { kind: 'delete', details }
+  // { kind: 'shrink', values, hidden } | { kind: 'delete', details } | { kind: 'import', data }
   const [confirm, setConfirm] = useState(null)
+  const fileRef = useRef(null)
 
   // Remis à zéro à l'ouverture seulement — et suivi par l'id, pas par l'objet :
   // le voyage est renormalisé à chaque écho de Firestore, et le formulaire
@@ -128,6 +131,32 @@ export default function TripFormSheet({ open, trip = null, onClose, onDeleted })
     onDeleted?.()
   }
 
+  // Importer un voyage entier (fichier JSON, cf. utils/tripImport.js) : on
+  // lit, on vérifie, on montre ce qui va être créé, puis tout part en un lot.
+  async function pickImport(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const { data, error: importError } = parseTripImport(await file.text())
+    if (importError) {
+      setError(importError)
+      return
+    }
+    setError(null)
+    setConfirm({ kind: 'import', data })
+  }
+
+  function confirmImport() {
+    const { id, done } = importTrip(confirm.data, currentUid)
+    done.catch(() => toast.error('Import impossible'))
+    toast.success('Voyage importé')
+    setConfirm(null)
+    onClose()
+    navigate(tripPath(id, 'jours'))
+  }
+
+  const importCounts = confirm?.kind === 'import' ? importSummary(confirm.data) : null
+
   const length = startDate && endDate && endDate >= startDate ? daysBetween(startDate, endDate) + 1 : 0
 
   return (
@@ -188,6 +217,18 @@ export default function TripFormSheet({ open, trip = null, onClose, onDeleted })
 
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
+          {!isEdit && (
+            <div className="pt-3 border-t border-border">
+              <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={pickImport} />
+              <Button type="button" variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>
+                <FileUp size={15} /> Importer un fichier
+              </Button>
+              <p className="text-[13px] text-muted mt-1">
+                Un voyage préparé ailleurs (.json) : jours, étapes, hébergements et trajets créés d’un coup.
+              </p>
+            </div>
+          )}
+
           {isEdit && (
             <div className="pt-3 border-t border-border">
               <Button type="button" variant="danger" size="sm" disabled={!online} onClick={askDelete}>
@@ -212,6 +253,24 @@ export default function TripFormSheet({ open, trip = null, onClose, onDeleted })
           : []}
         confirmLabel="Raccourcir"
         onConfirm={() => save(confirm.values)}
+        onClose={() => setConfirm(null)}
+      />
+
+      <ThemedConfirm
+        open={confirm?.kind === 'import'}
+        title={`Importer « ${confirm?.kind === 'import' ? confirm.data.trip.title.trim() : ''} » ?`}
+        message="Un nouveau voyage est créé avec tout ce que contient le fichier."
+        details={importCounts
+          ? [
+              `${formatDateFr(confirm.data.trip.startDate)} → ${formatDateFr(confirm.data.trip.endDate)}`,
+              importCounts.stops > 0 && `${plural(importCounts.stops, 'étape')} sur ${plural(importCounts.days, 'jour')}`,
+              importCounts.stays > 0 && plural(importCounts.stays, 'hébergement'),
+              importCounts.transports > 0 && plural(importCounts.transports, 'trajet réservé', 'trajets réservés'),
+            ].filter(Boolean)
+          : []}
+        confirmLabel="Importer"
+        danger={false}
+        onConfirm={confirmImport}
         onClose={() => setConfirm(null)}
       />
 
