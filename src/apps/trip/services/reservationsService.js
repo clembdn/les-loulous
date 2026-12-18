@@ -57,6 +57,11 @@ function transportFields(raw) {
 
 const FIELDS = { stay: stayFields, transport: transportFields }
 
+/** Les champs d'une réservation tels qu'on les écrit (`kind` : 'stay' | 'transport'). */
+export function reservationFields(kind, values) {
+  return FIELDS[kind](values)
+}
+
 /**
  * Une réservation telle qu'on la lit (`kind` : 'stay' | 'transport'). La vitrine invité la relit aussi.
  * `expense` : sa dépense dans FinAuzi (cf. utils/expense.js) — hors de FIELDS, qui sert aussi à

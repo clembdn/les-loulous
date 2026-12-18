@@ -80,6 +80,8 @@ export function ThemedConfirm({
   details,
   confirmLabel = 'Supprimer',
   cancelLabel = 'Annuler',
+  // Faux pour une confirmation qui ne détruit rien (bouton neutre, pas rouge).
+  danger = true,
   onConfirm,
   onClose,
 }) {
@@ -92,7 +94,7 @@ export function ThemedConfirm({
         <div className="flex gap-2">
           <Button variant="secondary" className="flex-1" onClick={onClose}>{cancelLabel}</Button>
           <Button
-            className="flex-1 bg-danger text-white hover:opacity-90"
+            className={danger ? 'flex-1 bg-danger text-white hover:opacity-90' : 'flex-1'}
             onClick={() => { onConfirm(); onClose() }}
           >
             {confirmLabel}

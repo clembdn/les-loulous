@@ -30,7 +30,8 @@ function isPlace(p) {
   return Number.isFinite(p?.lat) && Number.isFinite(p?.lng)
 }
 
-function tripFields(fields) {
+/** Les champs d'un voyage tels qu'on les écrit (création, import). */
+export function tripFields(fields) {
   return {
     title: text(fields.title, 120),
     startDate: dateKey(fields.startDate),
